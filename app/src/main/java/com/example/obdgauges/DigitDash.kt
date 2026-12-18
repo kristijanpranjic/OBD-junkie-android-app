@@ -281,7 +281,7 @@ fun DigitDashScreen(state: MfdState, onBack: () -> Unit) {
                 }
             }
             RoundButton("CHOOSE", Modifier.align(Alignment.TopStart).padding(10.dp)) { choosing = true }
-            RoundButton("BACK", Modifier.align(Alignment.TopEnd).padding(10.dp), onBack)
+            RoundButton("BACK", Modifier.align(Alignment.TopEnd).padding(10.dp), onClick = onBack)
         }
     }
 
@@ -361,14 +361,15 @@ private fun DashChooser(initial: DigitalDash, onSelect: (DigitalDash) -> Unit, o
             ) {
                 Text("SELECT", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            RoundButton("X", Modifier, onClose, size = 44.dp, fontSize = 16)
+            RoundButton("X", Modifier, size = 44.dp, fontSize = 16, onClick = onClose)
         }
     }
 }
 
 /** Round button in the dash's own colors (the dash keeps its look whatever the color scheme). */
 @Composable
-private fun RoundButton(text: String, modifier: Modifier, onClick: () -> Unit, size: Dp = 58.dp, fontSize: Int = 10) {
+// onClick last, so it can be passed as a trailing lambda
+private fun RoundButton(text: String, modifier: Modifier, size: Dp = 58.dp, fontSize: Int = 10, onClick: () -> Unit) {
     Box(
         modifier
             .size(size)
