@@ -157,19 +157,8 @@ private fun marks(v: Float, vararg marks: Pair<Float, Float>): Float {
  */
 private fun needlesOf(dash: DigitalDash): List<Needle> = when (dash) {
     DigitalDash.ALTEZZA_RS200 -> listOf(
-        // speedometer, mph: the car reports km/h
-        Needle("SPEED", Offset(325f, 255f), NeedleStyle.RED, 19f, 187f, 12f, 6f, knob = 21f, insert = Size(25f, 9f)) { kmh ->
-            val mph = (kmh ?: 0f) * 0.621371f
-            -177.3f + 1.051f * mph.coerceIn(0f, 183f)
-        },
-        // rev counter, 0 to 10 000 rpm
-        Needle("RPM", Offset(640f, 260f), NeedleStyle.RED, 24f, 241f, 13f, 6f, knob = 26f, insert = Size(33f, 10f)) { rpm ->
-            -135.5f + 0.0271f * (rpm ?: 0f).coerceIn(0f, 10_150f)
-        },
-        // fuel level %: E (empty) to F (full)
-        Needle("FUEL-LVL", Offset(957f, 208f), NeedleStyle.RED, 19f, 122f, 10f, 5f, knob = 21f, insert = Size(23f, 8f)) { pct ->
-            88.7f - 0.882f * (pct ?: 0f).coerceIn(0f, 100f)
-        },
+        // drawing order: the small dials first, then the big needles, so the rev counter needle passes over
+        // the small dials' needles (they sit on its face)
         // top small dial (oil can, L to H). Standard OBD-II has no oil pressure reading, so this shows the
         // engine oil temperature (PID 5C): L = 50 C, middle = 100 C, H = 150 C
         Needle("OIL-TEMP", Offset(640f, 149f), NeedleStyle.SMALL_BLACK, -27f, 55f, 5f, 5f, knob = 10f) { c ->
@@ -182,6 +171,19 @@ private fun needlesOf(dash: DigitalDash): List<Needle> = when (dash) {
         // water (coolant) temperature: C = 50 C, middle = 90 C (normal running), H = 130 C (red zone above 120 C)
         Needle("W-TEMP", Offset(640f, 366f), NeedleStyle.SMALL_BLACK, -27f, 55f, 5f, 5f, knob = 10f) { c ->
             marks(c ?: 50f, 50f to -150f, 130f to -30f)
+        },
+        // speedometer, mph: the car reports km/h
+        Needle("SPEED", Offset(325f, 255f), NeedleStyle.RED, 19f, 187f, 12f, 6f, knob = 21f, insert = Size(25f, 9f)) { kmh ->
+            val mph = (kmh ?: 0f) * 0.621371f
+            -177.3f + 1.051f * mph.coerceIn(0f, 183f)
+        },
+        // fuel level %: E (empty) to F (full)
+        Needle("FUEL-LVL", Offset(957f, 208f), NeedleStyle.RED, 19f, 122f, 10f, 5f, knob = 21f, insert = Size(23f, 8f)) { pct ->
+            88.7f - 0.882f * (pct ?: 0f).coerceIn(0f, 100f)
+        },
+        // rev counter, 0 to 10 000 rpm
+        Needle("RPM", Offset(640f, 260f), NeedleStyle.RED, 24f, 241f, 13f, 6f, knob = 26f, insert = Size(33f, 10f)) { rpm ->
+            -135.5f + 0.0271f * (rpm ?: 0f).coerceIn(0f, 10_150f)
         },
     )
     DigitalDash.NISMO_R34 -> listOf(
