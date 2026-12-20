@@ -59,6 +59,22 @@ while a dash is open). Only newer cars report it (roughly 2019 on); without it t
 | ODO (under the speedometer) | Odometer (01 A6) | km |
 | Fuel gauge (right) | Fuel level (01 2F) | E, 1/4, 1/2, 3/4, F by the marks on the dial |
 
+### HONDA S2000
+A bar-graph cluster with no needles. Everything starts switched off: the bar segments are very dark orange,
+the speed display shows dim "888", and the warning lights are off. Whole segments light up with the readings.
+
+| Part | Reading (PID) | Scale |
+|---|---|---|
+| Rev bar | RPM (01 0C) | one segment per 100 rpm: 80 orange to 8000, 10 red to 9000, the thin last one past 9000 |
+| Speed | Speed (01 0D) | km/h, on the display's own 7-segment digits |
+| Water temperature bar | Coolant temperature (01 05) | 20 segments: none at 50 °C, half at 90 °C (normal), all at 130 °C |
+| Fuel bar | Fuel level (01 2F) | 37 segments, E to F |
+| Odometer | Odometer (01 A6) | km; `------` if the car doesn't report it |
+| TRIP A | from the speed readings | km driven while connected since the app started (0.0 to 999.9); demo shows 169.8 |
+| Clock | the phone's clock | follows the phone's 12/24-hour setting |
+
+The warning lights stay off (the app doesn't read them).
+
 - Standard OBD-II has no oil pressure reading. On the Altezza the oil-can dial shows oil temperature instead;
   on the R34 the dial is marked in kg/cm², so its needle rests at 0. Cars that don't report oil temperature leave
   the Altezza's needle at L.
@@ -66,7 +82,8 @@ while a dash is open). Only newer cars report it (roughly 2019 on); without it t
   are asked from the car, so the needles update faster. With no connection they follow the demo.
 - To add a dash: put the cluster picture without needles and a preview in `res/drawable-nodpi`, add it to
   `DigitalDash` in `DigitDash.kt`, list its needles (pivot, length, calibration) in `needlesOf` and its odometer
-  window in `odometerOf`.
+  window in `odometerOf`. Bar-graph dashes like the S2000 use lit-bar pictures and segment boundaries instead
+  (`S2000Dash.kt`, with positions in the generated `S2000Data.kt`).
 
 ## Connecting, and demo mode
 One button handles the connection, and the gauges never sit empty:

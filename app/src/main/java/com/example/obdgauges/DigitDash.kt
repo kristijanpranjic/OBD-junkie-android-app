@@ -73,6 +73,8 @@ enum class DigitalDash(
 ) {
     ALTEZZA_RS200("TRD Toyota Altezza RS200", R.drawable.dash_altezza, R.drawable.dash_altezza_preview, 1280f, 480f),
     NISMO_R34("NISMO Skyline R34 GTR", R.drawable.dash_nismo, R.drawable.dash_nismo_preview, 1280f, 481f),
+    /** Bar-graph cluster, no needles: see S2000Dash.kt. */
+    HONDA_S2000("HONDA S2000", R.drawable.dash_s2000, R.drawable.dash_s2000_preview, S2000Data.WIDTH, S2000Data.HEIGHT),
 }
 
 /**
@@ -186,6 +188,7 @@ private fun needlesOf(dash: DigitalDash): List<Needle> = when (dash) {
             -135.5f + 0.0271f * (rpm ?: 0f).coerceIn(0f, 10_150f)
         },
     )
+    DigitalDash.HONDA_S2000 -> emptyList()      // segment bars and digits instead (S2000Dash.kt)
     DigitalDash.NISMO_R34 -> listOf(
         // water temperature, C (bottom) to H (top): cold below 50 C, normal mark 90 C, short mark 110 C, H 120 C
         Needle("W-TEMP", Offset(90f, 360f), NeedleStyle.CRIMSON, -40f, 105f, 7f, 2.6f) { c ->
@@ -224,11 +227,12 @@ private class Odometer(
     val thick: Float, val slant: Float, val color: Color, val unit: Boolean,
 )
 
-private fun odometerOf(dash: DigitalDash): Odometer = when (dash) {
+private fun odometerOf(dash: DigitalDash): Odometer? = when (dash) {
     // lit segments over the six "8" cells printed in the LCD
     DigitalDash.ALTEZZA_RS200 -> Odometer(970.5f, 275f, 16.5f, 24.5f, 19.55f, 3f, 0.07f, Color(0xE6181A12), unit = false)
     // the R34's LCD is blank apart from "ODO": digits to its right, in the same dark green, then "km"
     DigitalDash.NISMO_R34 -> Odometer(834f, 344f, 10.5f, 17f, 13.5f, 2.2f, 0.06f, Color(0xFF1E4A22), unit = true)
+    DigitalDash.HONDA_S2000 -> null              // drawn with its other digits (S2000Dash.kt)
 }
 
 @Composable
@@ -259,6 +263,19 @@ fun DigitDashScreen(state: MfdState, onBack: () -> Unit) {
             )
         }
         val km = state.values["ODOMETER"]
+        // S2000: lit bar pictures and digit cut-outs, a clock that ticks, and a rev bar that sweeps smoothly
+        val s2k = if (dash == DigitalDash.HONDA_S2000) rememberS2000Art() else null
+        var clock by remember { mutableStateOf(s2000Clock(ctx)) }
+        if (s2k != null) {
+            LaunchedEffect(Unit) {
+                while (true) { clock = s2000Clock(ctx); kotlinx.coroutines.delay(1000) }
+            }
+        }
+        val rpmSweep by animateFloatAsState(
+            state.values["RPM"] ?: 0f,
+            spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
+            label = "rpm bar",
+        )
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             Canvas(Modifier.fillMaxSize()) {
@@ -278,7 +295,11 @@ fun DigitDashScreen(state: MfdState, onBack: () -> Unit) {
                         dstSize = IntSize(dash.width.toInt(), dash.height.toInt()),
                         filterQuality = FilterQuality.High,
                     )
-                    drawOdometer(odo, km, measurer, font, s)
+                    odo?.let { drawOdometer(it, km, measurer, font, s) }
+                    if (s2k != null) {
+                        drawS2000(s2k, rpmSweep, state.values["W-TEMP"], state.values["FUEL-LVL"], state.values["SPEED"],
+                            km, state.values["TRIP"], clock)
+                    }
                     needles.forEachIndexed { i, n -> drawNeedle(n, angles[i].value) }
                 }
             }
@@ -402,13 +423,13 @@ private fun DrawScope.drawOdometer(o: Odometer, km: Float?, measurer: TextMeasur
 }
 
 /** Which of the seven segments (a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle) are lit. */
-private fun segmentsOf(ch: Char): String = when (ch) {
+internal fun segmentsOf(ch: Char): String = when (ch) {
     '0' -> "abcdef"; '1' -> "bc"; '2' -> "abged"; '3' -> "abgcd"; '4' -> "fgbc"; '5' -> "afgcd"
     '6' -> "afgedc"; '7' -> "abc"; '8' -> "abcdefg"; '9' -> "abcdfg"; '-' -> "g"; else -> ""
 }
 
 /** One 7-segment digit in the box (x, y, w, h), slanted by [slant] (x shift per unit of height, top to the right). */
-private fun DrawScope.drawSegments(ch: Char, x: Float, y: Float, w: Float, h: Float, t: Float, slant: Float, color: Color) {
+internal fun DrawScope.drawSegments(ch: Char, x: Float, y: Float, w: Float, h: Float, t: Float, slant: Float, color: Color) {
     val lit = segmentsOf(ch)
     if (lit.isEmpty()) return
     fun p(px: Float, py: Float) = Offset(px + (y + h - py) * slant, py)

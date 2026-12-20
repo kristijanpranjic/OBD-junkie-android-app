@@ -73,6 +73,27 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
     private var job: Job? = null          // the connection loop
     private var demoJob: Job? = null      // the demo animation, runs whenever the car isn't connected
 
+    // Trip meter for the dashes (TRIP A on the S2000): distance driven while connected, from the speed readings.
+    // Starts at 0 when the app starts; demo mode shows a fixed demo value instead.
+    private var tripKm = 0.0
+    private var lastTripMs = 0L
+
+    /** Adds "TRIP" (km) to a set of readings, counting up from the speed since the previous call. */
+    private fun withTrip(values: Map<String, Float?>): Map<String, Float?> {
+        val now = System.currentTimeMillis()
+        if (_state.value.link != Link.CONNECTED) {
+            lastTripMs = 0L
+            return values + ("TRIP" to 169.8f)
+        }
+        val kmh = values["SPEED"]
+        if (kmh != null && lastTripMs != 0L) {
+            val dt = (now - lastTripMs).coerceIn(0L, 5_000L)      // ignore long pauses (link stalls)
+            tripKm += kmh * dt / 3_600_000.0
+        }
+        lastTripMs = now
+        return values + ("TRIP" to tripKm.toFloat())
+    }
+
     /** True while DIGIT. DASH is on screen: the car is asked only for the readings the dash shows. */
     @Volatile var dashActive = false
 
@@ -190,7 +211,7 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
                     "BARO" to 101f, "FUEL-TRIM" to (-3f + 6f * s), "CAT-TEMP" to 540f,
                     "ODOMETER" to 123_456f,
                 )
-                _state.value = _state.value.copy(values = m)
+                _state.value = _state.value.copy(values = withTrip(m))
                 t += (2 * PI / 120).toFloat()
                 delay(50)
             }
@@ -233,21 +254,21 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
                     val slow = visible.filter { it.label !in FAST }
                     if (fast.isNotEmpty()) {
                         values.putAll(c.readMany(fast))
-                        _state.value = _state.value.copy(values = HashMap(values))
+                        _state.value = _state.value.copy(values = withTrip(HashMap(values)))
                     }
                     val now = System.currentTimeMillis()
                     if (slow.isNotEmpty() && (fast.isEmpty() || now - lastSlow >= 1000L / slow.size)) {
                         val g = slow[slowIndex++ % slow.size]
                         values[g.label] = c.read(g)
                         lastSlow = now
-                        _state.value = _state.value.copy(values = HashMap(values))
+                        _state.value = _state.value.copy(values = withTrip(HashMap(values)))
                     }
                     if (dashActive && odoMisses < 3 && now - lastOdo >= 5000L) {
                         lastOdo = now
                         val km = c.read(Gauges.odometer)
                         if (km == null) odoMisses++ else odoMisses = 0
                         values["ODOMETER"] = km
-                        _state.value = _state.value.copy(values = HashMap(values))
+                        _state.value = _state.value.copy(values = withTrip(HashMap(values)))
                     }
                     // link went dead without an error (head unit slept, adapter slept): reconnect
                     if (System.currentTimeMillis() - c.lastAnswer > 5000)
