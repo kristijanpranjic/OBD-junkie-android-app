@@ -60,7 +60,8 @@ while a dash is open). Only newer cars report it (roughly 2019 on); without it t
 | Fuel gauge (right) | Fuel level (01 2F) | E, 1/4, 1/2, 3/4, F by the marks on the dial |
 
 ### HONDA S2000
-A bar-graph cluster with no needles. Everything starts switched off: the bar segments are very dark orange,
+A bar-graph cluster with no needles, shown as just its instruments (no housing, buttons or warning lights),
+scaled up to fill the screen width. Everything starts switched off: the bar segments are very dark orange,
 the speed display shows dim "888", and the warning lights are off. Whole segments light up with the readings.
 
 | Part | Reading (PID) | Scale |
@@ -72,8 +73,6 @@ the speed display shows dim "888", and the warning lights are off. Whole segment
 | Odometer | Odometer (01 A6) | km; `------` if the car doesn't report it |
 | TRIP A | from the speed readings | km driven while connected since the app started (0.0 to 999.9); demo shows 169.8 |
 | Clock | the phone's clock | follows the phone's 12/24-hour setting |
-
-The warning lights stay off (the app doesn't read them).
 
 - Standard OBD-II has no oil pressure reading. On the Altezza the oil-can dial shows oil temperature instead;
   on the R34 the dial is marked in kg/cm², so its needle rests at 0. Cars that don't report oil temperature leave
