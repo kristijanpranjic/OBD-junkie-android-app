@@ -25,7 +25,7 @@ data class GaugeDef(
 )
 
 /** The main screen has room for this many gauge rows; Customize Gauges never lets more be ticked on. */
-const val MAX_GAUGES = 7
+const val MAX_GAUGES = 6
 
 enum class GaugeIcon { VOLTAGE, SPEED, RPM, OIL_TEMP, WATER_TEMP, ACCEL, INTAKE_TEMP, PURGE, OXYGEN, PRESSURE, MAF, FUEL, GENERIC }
 

@@ -123,7 +123,7 @@ One button handles the connection, and the gauges never sit empty:
 - Reads the car through a Bluetooth ELM327 OBD-II adapter. Both kinds work: classic Bluetooth adapters
   (pair them in Android settings with PIN 1234 or 0000) and Bluetooth LE adapters such as Vgate vLinker or
   iCar Pro BLE (don't pair these in settings; tap CONNECT, then "Scan for BLE adapter").
-- Shows up to 7 linear bar gauges in the R34 GT-R style, picked from 17 readings (more with ADD MORE):
+- Shows up to 6 linear bar gauges in the R34 GT-R style, picked from 17 readings (more with ADD MORE):
 
   | Gauge | PID | Range / note |
   |---|---|---|

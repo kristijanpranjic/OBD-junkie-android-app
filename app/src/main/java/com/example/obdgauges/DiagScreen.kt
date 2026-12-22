@@ -35,7 +35,6 @@ fun DiagScreen(vm: MfdViewModel, onBack: () -> Unit) {
     val diag by vm.diag.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
         val portrait = isPortrait
@@ -63,7 +62,7 @@ fun DiagScreen(vm: MfdViewModel, onBack: () -> Unit) {
                     MfdButton("BACK", onBack)
                 }
                 Spacer(Modifier.height(8.dp))
-                CarLine(state.car, font) { renaming = true }
+                CarBox(state.car, font, vm::renameCar)
                 Spacer(Modifier.height(8.dp))
                 MilBanner(mil, diag, font)
                 Spacer(Modifier.height(8.dp))
@@ -88,7 +87,7 @@ fun DiagScreen(vm: MfdViewModel, onBack: () -> Unit) {
                     MfdButton("BACK", onBack)
                 }
                 Spacer(Modifier.height(6.dp))
-                CarLine(state.car, font) { renaming = true }
+                CarBox(state.car, font, vm::renameCar)
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MfdButton(scanLabel, onScan)
@@ -98,33 +97,6 @@ fun DiagScreen(vm: MfdViewModel, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 CodeList(diag, font, portrait = false, onOpen = lookUp, modifier = Modifier.weight(1f).fillMaxWidth())
-            }
-        }
-    }
-
-    if (renaming) {
-        var text by remember { mutableStateOf(state.car?.name.orEmpty()) }
-        Dialog(onDismissRequest = { renaming = false }) {
-            Column(Modifier.background(Bg).border(1.dp, Line).padding(16.dp)) {
-                Text("Name this car", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (state.car?.vin != null) "Saved for this car (by its VIN). Leave it empty to use the name from the VIN."
-                    else "This car doesn't report its VIN, so the name is saved for this adapter.",
-                    color = Schemes.current.muted, fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                androidx.compose.foundation.text.BasicTextField(
-                    value = text, onValueChange = { text = it }, singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 18.sp),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Red),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, Line).padding(10.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MfdButton("SAVE", { vm.renameCar(text); renaming = false })
-                    MfdButton("CANCEL", { renaming = false })
-                }
             }
         }
     }
@@ -246,28 +218,3 @@ private fun CodeList(diag: DiagState, font: FontFamily, portrait: Boolean, onOpe
 }
 
 /** The car the adapter is plugged into: its name (or "UNKNOWN CAR"), VIN and where the name came from; NAME edits it. */
-@Composable
-private fun CarLine(car: CarInfo?, font: FontFamily, onRename: () -> Unit) {
-    Row(Modifier.fillMaxWidth().border(1.dp, Line).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                car?.name?.uppercase() ?: if (car == null) "NOT CONNECTED" else "UNKNOWN CAR",
-                color = Ink, fontSize = 16.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold,
-                fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                when {
-                    car == null -> "Connect to the car to recognise it"
-                    car.vin != null -> "VIN ${car.vin} - ${car.source}"
-                    else -> car.source.replaceFirstChar { it.uppercase() }
-                },
-                color = Schemes.current.muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (car != null) {
-            Spacer(Modifier.width(8.dp))
-            MfdButton("NAME", onRename)
-        }
-    }
-}

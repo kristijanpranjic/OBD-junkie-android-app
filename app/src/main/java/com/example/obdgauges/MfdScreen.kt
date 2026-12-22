@@ -91,6 +91,8 @@ fun MfdScreen(
     onDiag: () -> Unit,
     onMode: () -> Unit,
     onScheme: () -> Unit,
+    /** NAME in the car box: your own name for this car (empty = the name from the VIN). */
+    onRenameCar: (String) -> Unit,
 ) {
     val font = rememberMfdFont()
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
@@ -100,6 +102,9 @@ fun MfdScreen(
                 .fillMaxSize()
                 .padding(horizontal = if (portrait) 10.dp else 14.dp, vertical = 8.dp),
         ) {
+            // The car this app is plugged into (or NOT CONNECTED), with NAME, above the gauges.
+            CarBox(state.car, font, onRenameCar)
+            Spacer(Modifier.height(if (portrait) 8.dp else 6.dp))
             // Rows keep the size they have with MAX_GAUGES gauges; fewer gauges stack at the top, blank space below.
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val gap = if (portrait) 6.dp else 3.dp

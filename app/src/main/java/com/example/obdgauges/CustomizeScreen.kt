@@ -95,7 +95,7 @@ fun CustomizeScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            // Landscape: grid of 2 columns, 7 rows visible (rows keep the height they had with 7 gauges in one column).
+            // Landscape: grid of 2 columns, 7 rows visible (up to MAX_GAUGES of them ticked).
             // Portrait: one gauge per row, with its icon and range; as many rows as fit at a comfortable thumb height.
             // With more gauges than fit, the list scrolls, with a scrollbar on the right outside the boxes.
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

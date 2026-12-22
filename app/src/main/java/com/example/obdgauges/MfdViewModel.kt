@@ -72,14 +72,20 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadHidden(): Set<String> {
         Gauges.load(getApplication())
         var saved = prefs.getStringSet("hidden", null)?.toSet() ?: Gauges.addedLater
-        // gauges this phone hasn't seen before start switched off (keeps your current choice of 7)
+        // gauges this phone hasn't seen before start switched off (keeps your current choice)
         val known = prefs.getStringSet("known", null)?.toSet()
         if (known != null) saved = saved + Gauges.all.map { it.label }.filter { it !in known }
         else if (prefs.contains("hidden")) saved = saved + Gauges.addedLater
         prefs.edit().putStringSet("hidden", HashSet(saved)).putStringSet("known", HashSet(Gauges.all.map { it.label })).apply()
-        // at least one gauge must stay on, and no more than MAX_GAUGES
-        val shown = Gauges.all.count { it.label !in saved }
-        return if (shown < 1 || shown > MAX_GAUGES) Gauges.addedLater else saved
+        // at least one gauge must stay on, and no more than MAX_GAUGES: a choice saved when the limit was 7
+        // keeps its first MAX_GAUGES gauges (in screen order) and switches the rest off
+        val shown = Gauges.all.filter { it.label !in saved }
+        if (shown.isEmpty()) return Gauges.addedLater
+        if (shown.size > MAX_GAUGES) {
+            saved = saved + shown.drop(MAX_GAUGES).map { it.label }
+            prefs.edit().putStringSet("hidden", HashSet(saved)).apply()
+        }
+        return saved
     }
 
     private var client: ObdClient? = null

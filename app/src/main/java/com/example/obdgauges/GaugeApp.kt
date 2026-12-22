@@ -136,6 +136,7 @@ fun GaugeApp(vm: MfdViewModel) {
             onCustomize = { page = GaugePage.CUSTOMIZE },
             onDigitDash = { page = GaugePage.DASH },
             onDiag = { page = GaugePage.DIAG },
+            onRenameCar = vm::renameCar,
             onMode = { vm.toggleUnits() },
             onScheme = { showSchemes = true },
         )
