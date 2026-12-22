@@ -28,7 +28,7 @@ color scheme (BLUE, RED, RRT4, VIOLET, GREEN, ORANGE, PS1, same colors as the th
 
 ## Car recognition
 When the app connects, it asks the car for its VIN (OBD mode 09, PID 02) and shows the car's name in the status
-line (`CONNECTED - HONDA S2000`) and at the top of OBD DIAG, with the VIN.
+line (`HONDA S2000` instead of `CONNECTED`) and at the top of OBD DIAG, with the VIN.
 - **Make** comes from the VIN's first three characters (world manufacturer code), from a built-in table: works
   offline for all common makes. A few models are known offline too (Honda S2000, Mazda 6).
 - **Model** ("BMW 4 Series", "Mazda 6") comes from NHTSA's free online VIN decoder the first time the car is

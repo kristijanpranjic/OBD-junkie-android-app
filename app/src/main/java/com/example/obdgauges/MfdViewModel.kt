@@ -268,7 +268,7 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
         val car = when {
             manual != null -> CarInfo(manual, vin, key, "your name")
             cached != null -> CarInfo(cached, vin, key, "from the VIN")
-            offline != null -> CarInfo(offline, vin, key, "from the VIN (make only, online lookup pending)")
+            offline != null -> CarInfo(offline, vin, key, "make only, looking up the model...")
             vin != null -> CarInfo(null, vin, key, "unknown make")
             else -> CarInfo(null, null, key, "this car doesn't report its VIN")
         }
@@ -282,7 +282,7 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
                         showCar(CarInfo(online, vin, key, "from the VIN"))
                     }
                 } else if (_state.value.car?.vin == vin && offline != null) {
-                    showCar(CarInfo(offline, vin, key, "from the VIN (no internet for the model)"))
+                    showCar(CarInfo(offline, vin, key, "make only (no internet for the model)"))
                 }
             }
         }
@@ -291,7 +291,8 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
     private fun showCar(car: CarInfo) {
         val s = _state.value
         _state.value = s.copy(car = car,
-            status = if (s.link == Link.CONNECTED) "CONNECTED" + (car.name?.let { " - ${it.uppercase()}" } ?: "") else s.status)
+            // connected: the car's name (DISCONNECT already says it's connected, and the landscape status area is short)
+            status = if (s.link == Link.CONNECTED) car.name?.uppercase() ?: "CONNECTED" else s.status)
     }
 
     /** Names the car yourself (blank = go back to the name from the VIN). Saved per car, or per adapter without a VIN. */

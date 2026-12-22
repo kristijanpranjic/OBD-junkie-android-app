@@ -262,9 +262,12 @@ private fun CarLine(car: CarInfo?, font: FontFamily, onRename: () -> Unit) {
                     car.vin != null -> "VIN ${car.vin} - ${car.source}"
                     else -> car.source.replaceFirstChar { it.uppercase() }
                 },
-                color = Schemes.current.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Schemes.current.muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (car != null) MfdButton("NAME", onRename)
+        if (car != null) {
+            Spacer(Modifier.width(8.dp))
+            MfdButton("NAME", onRename)
+        }
     }
 }

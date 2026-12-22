@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.obdgauges"   // kept from OBD Gauges, so OBD Junkie installs as an update and keeps settings
         minSdk = 24
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.13"
+        versionCode = 15
+        versionName = "1.14"
     }
 
     buildTypes {
