@@ -52,6 +52,9 @@ object Cars {
 
     private const val VIN_CHARS = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789"
 
+    /** The make from the VIN's first characters ("Mazda"), or null if this app doesn't know it. */
+    fun makeOf(vin: String?): String? = vin?.let { WMI[it.take(3)] ?: WMI2[it.take(2)] }
+
     /** Best name without the internet: "Honda S2000", "Mazda 6", "BMW", or null if the make is unknown. */
     fun decodeOffline(vin: String): String? {
         val make = WMI[vin.take(3)] ?: WMI2[vin.take(2)] ?: return null

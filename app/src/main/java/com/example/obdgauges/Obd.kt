@@ -21,13 +21,17 @@ data class GaugeDef(
     val decimals: Int,
     /** Data bytes the car answers with for this PID (needed to split several-PID replies). */
     val len: Int = 1,
+    /** A make-specific reading (service 22 from one module, see CarReadings.kt) instead of a mode 01 [pid]. */
+    val ext: ExtPid? = null,
+    /** The make an [ext] reading belongs to ("Mazda"), shown in Customize. */
+    val make: String? = null,
     val decode: (IntArray) -> Float?,
 )
 
 /** The main screen has room for this many gauge rows; Customize Gauges never lets more be ticked on. */
 const val MAX_GAUGES = 6
 
-enum class GaugeIcon { VOLTAGE, SPEED, RPM, OIL_TEMP, WATER_TEMP, ACCEL, INTAKE_TEMP, PURGE, OXYGEN, PRESSURE, MAF, FUEL, GENERIC }
+enum class GaugeIcon { VOLTAGE, SPEED, RPM, OIL_TEMP, WATER_TEMP, ACCEL, INTAKE_TEMP, PURGE, OXYGEN, PRESSURE, MAF, FUEL, GENERIC, GEARBOX, TYRE }
 
 /**
  * What a stock Mazda 6 GG actually exposes on the generic OBD-II port.
@@ -53,7 +57,16 @@ object Gauges {
         if (loaded) return
         loaded = true
         val pids = prefs(ctx).getStringSet("extra_pids", emptySet()).orEmpty()
-        extras = catalog.filter { it.pid in pids }
+        val car = prefs(ctx).getStringSet("car_pids", emptySet()).orEmpty()
+        extras = catalog.filter { it.pid in pids } + car.sorted().mapNotNull { CarReadings.restore(it) }
+    }
+
+    /** Adds make-specific readings that ADD MORE found on this car (saved, like the others). */
+    fun addCarReadings(ctx: android.content.Context, found: List<GaugeDef>) {
+        val new = found.filter { f -> all.none { it.label == f.label } }
+        if (new.isEmpty()) return
+        extras = extras + new
+        prefs(ctx).edit().putStringSet("car_pids", HashSet(extras.mapNotNull { CarReadings.key(it) })).apply()
     }
 
     /** Adds the catalog readings among [supported] PIDs that aren't gauges yet. Returns the new ones. */
@@ -133,7 +146,7 @@ object Gauges {
         },
     )
 
-    /** Everything after the first 7 starts switched off, so the main screen keeps its first 7. */
+    /** Everything after the first MAX_GAUGES starts switched off, so the main screen keeps its first ones. */
     val addedLater: Set<String> get() = all.drop(MAX_GAUGES).map { it.label }.toSet()
 
     /**
@@ -188,6 +201,8 @@ class ObdClient(private val transport: ObdTransport) {
     /** Adapter + car answer several PIDs in one request ("010C0D11"), and whether the count suffix works with it. */
     private var multiOk = false
     private var multiCountOk = false
+    /** The car talks 11-bit CAN (most cars from about 2008, Mazda 6 from 2002): make-specific readings work. */
+    private var can11 = false
 
     suspend fun connect() {
         transport.open()
@@ -206,6 +221,49 @@ class ObdClient(private val transport: ObdTransport) {
         val probe = listOf("0C", "0D", "11")
         multiCountOk = parseMany(request("010C0D11" + "1"), probe).size == probe.size
         multiOk = multiCountOk || parseMany(request("010C0D11"), probe).size == probe.size
+        // protocol found by ATSP0: 6 = CAN 11-bit 500k, 8 = CAN 11-bit 250k ("A6" while still automatic)
+        can11 = request("ATDPN").uppercase().trim().trimEnd('>').trim().let { it.endsWith("6") || it.endsWith("8") }
+    }
+
+    /**
+     * A make-specific reading: service 22 to one module (its CAN id as the header), then back to the
+     * standard broadcast header 7DF for everything else. Null when the car doesn't answer it.
+     */
+    suspend fun readExt(ext: ExtPid): IntArray? {
+        if (!can11) return null
+        lock.withLock {
+            try {
+                if (!transport.request("ATSH${ext.header}", 2500).contains("OK")) return null
+                val reply = transport.request("22${ext.did}", 2500)
+                if (reply.isNotEmpty()) lastAnswer = System.currentTimeMillis()
+                return parseService22(reply, ext.did)
+            } finally {
+                transport.request("ATSH7DF", 2500)
+            }
+        }
+    }
+
+    /** "621E1C0A40" -> [0x0A, 0x40]. Negative answers ("7F22 31", not supported) give null. */
+    private fun parseService22(reply: String, did: String): IntArray? {
+        val lines = reply.uppercase().replace(" ", "").split('\r', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.any { it.contains("NODATA") || it.contains("?") || it.contains("ERROR") }) return null
+        val framed = lines.any { Regex("^[0-9A-F]:").containsMatchIn(it) }
+        val hex = lines.filter { !framed || it.contains(':') }.joinToString("") { it.substringAfter(':') }
+        val marker = "62$did"
+        val i = hex.indexOf(marker); if (i < 0) return null
+        val data = hex.substring(i + marker.length).let { it.substring(0, it.length - it.length % 2) }
+        if (data.isEmpty()) return null
+        return IntArray(data.length / 2) { data.substring(it * 2, it * 2 + 2).toIntOrNull(16) ?: return null }
+    }
+
+    /** Tries each address of a make-specific reading; the first one that answers with a believable value. */
+    suspend fun probe(r: CarReading): CarVariant? {
+        if (!can11) return null
+        for (v in r.variants) {
+            val value = readExt(v.ext)?.let { v.decode(it) } ?: continue
+            if (value in r.min - 30f..r.max + 30f) return v
+        }
+        return null
     }
 
     /** Data bytes each PID answers with, needed to split a several-PID reply. */
@@ -218,7 +276,7 @@ class ObdClient(private val transport: ObdTransport) {
     suspend fun readMany(gauges: List<GaugeDef>): Map<String, Float?> {
         val out = HashMap<String, Float?>()
         val withPid = gauges.filter { it.pid != null && it.pid in pidLength }
-        gauges.filter { it.pid == null }.forEach { out[it.label] = null }
+        gauges.filter { it.pid == null }.forEach { out[it.label] = if (it.ext != null) read(it) else null }
         if (multiOk && withPid.size > 1) {
             for (group in withPid.chunked(6)) {
                 val pids = group.map { it.pid!! }
@@ -239,6 +297,7 @@ class ObdClient(private val transport: ObdTransport) {
 
     /** Returns the decoded value for this gauge, or null if the car doesn't support it. */
     suspend fun read(g: GaugeDef): Float? {
+        g.ext?.let { ext -> return readExt(ext)?.let { g.decode(it) } }
         val pid = g.pid ?: return null
         val bytes = parse(request("01$pid" + if (countOk) "1" else ""), pid) ?: return null
         return g.decode(bytes)

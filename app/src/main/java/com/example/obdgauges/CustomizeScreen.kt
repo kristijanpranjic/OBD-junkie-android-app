@@ -201,5 +201,6 @@ private fun GaugeOption(
 private val GaugeDef.rangeText: String
     get() {
         fun n(v: Float) = if (v == v.toInt().toFloat()) v.toInt().toString() else "%.1f".format(v)
-        return "${n(min)} to ${n(max)} $unit".trim()
+        // make-specific readings say which make they're for: "Mazda: 20 to 130 °C"
+        return (make?.let { "$it: " } ?: "") + "${n(min)} to ${n(max)} $unit".trim()
     }

@@ -385,7 +385,10 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
     val addMore: StateFlow<String?> = _addMore
     fun dismissAddMore() { _addMore.value = null }
 
-    /** Asks the car which readings it supports and adds the new ones to Customize Gauges, ticked off. */
+    /**
+     * Asks the car which standard readings it supports, then tries the make-specific readings for this car
+     * (CarReadings.kt), and adds the new ones to Customize Gauges, ticked off.
+     */
     fun addMoreGauges() {
         val c = client
         if (c == null) { _addMore.value = "Connect to the car first (ignition on), then tap ADD MORE."; return }
@@ -393,14 +396,24 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val supported = runCatching { c.supportedPids() }.getOrNull()
             if (supported.isNullOrEmpty()) { _addMore.value = "The car didn't answer. Ignition on and try again."; return@launch }
-            val new = Gauges.addSupported(getApplication(), supported)
+            val new = Gauges.addSupported(getApplication(), supported).toMutableList()
+            // make-specific readings: each one is kept only if this car answers it with a believable value
+            val make = Cars.makeOf(_state.value.car?.vin)
+            val tryThese = CarReadings.forMake(make).filter { r -> Gauges.all.none { it.label == r.label } }
+            val found = ArrayList<GaugeDef>()
+            for ((i, r) in tryThese.withIndex()) {
+                _addMore.value = "Looking for ${make ?: "make"}-specific readings (${i + 1} of ${tryThese.size})..."
+                runCatching { c.probe(r) }.getOrNull()?.let { found += r.gauge(it) }
+            }
+            Gauges.addCarReadings(getApplication(), found)
+            new += found
             if (new.isNotEmpty()) {
                 val hidden = _state.value.hidden + new.map { it.label }
                 _state.value = _state.value.copy(hidden = hidden)
                 prefs.edit().putStringSet("hidden", HashSet(hidden))
                     .putStringSet("known", HashSet(Gauges.all.map { it.label })).apply()
             }
-            val known = Gauges.all.count { it.pid in supported }
+            val known = Gauges.all.count { it.pid in supported } + Gauges.all.count { it.ext != null }
             _addMore.value = if (new.isEmpty()) "Your car reports $known readings this app knows. They're all in the list already."
                 else "Added ${new.size} new reading${if (new.size == 1) "" else "s"}: ${new.joinToString(", ") { it.label }}. Tick them on below."
         }

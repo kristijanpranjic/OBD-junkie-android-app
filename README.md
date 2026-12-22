@@ -155,6 +155,20 @@ One button handles the connection, and the gauges never sit empty:
 - **Fast refresh:** RPM, speed and accelerator are read every round, in one request when the adapter allows it, and shown the moment they arrive. Temperatures and voltage change slowly, so they are read about once a second. The bars and numbers glide between readings.
 - Add or change gauges in `Gauges.all` in `Obd.kt`. Any standard PID works.
 
+## Make-specific readings
+Besides the standard OBD-II readings every car answers, some makes report more through their own read requests
+(service 22, asked from one control module). ADD MORE in CUSTOMIZE tries the ones known for the recognised make
+and adds only those the car answers with a believable value. These are read-only requests; the app never
+writes anything to the car. They need a CAN car (11-bit, most cars from about 2008, the Mazda 6 from 2002).
+
+| Make | Reading | Module | Request | Notes |
+|---|---|---|---|---|
+| Mazda | ATF-TEMP (automatic gearbox fluid, °C) | 7E1 / 7E0 | 22 1E1C, 22 17B3 or 22 11BD | The address depends on the generation; the first that answers is kept |
+| Mazda | TYRE 1 to TYRE 4 (bar) | 720 | 22 2A05 to 22 2A08 | Newer Mazdas with tyre pressure sensors in the wheels |
+
+Customize shows the make in front of the range ("Mazda: 20 to 130 °C"). Honda (S2000 included) only answers
+the standard readings through these adapters, so it has none yet.
+
 ## OBD diagnostics (trouble codes)
 - **OBD DIAG** opens the diagnostic page. **BACK** returns to the gauges.
 - **SCAN CODES** reads stored, pending and permanent trouble codes and whether the check engine light is on,

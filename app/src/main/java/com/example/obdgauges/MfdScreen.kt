@@ -475,6 +475,23 @@ private val iconParts: Map<GaugeIcon, List<IconPart>> = mapOf(
         IconPart(fill = false, d = "M50 96 V76 M42 84 L50 76 L58 84"),
     ),
     // air flowing through the sensor tube, with the hot wire across it
+    // gearbox fluid: the shift pattern of a gear lever, with a drop of fluid
+    GaugeIcon.GEARBOX to listOf(
+        IconPart(fill = false, d = "M20 22 V78 M50 22 V78 M80 22 V50 M20 50 H80"),
+        IconPart(fill = true, d = "M13 22 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0"),
+        IconPart(fill = true, d = "M43 22 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0"),
+        IconPart(fill = true, d = "M73 22 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0"),
+        IconPart(fill = true, d = "M13 78 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0"),
+        IconPart(fill = true, d = "M43 78 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0"),
+        IconPart(fill = true, d = "M82 62 Q91 74 82 82 Q73 74 82 62 Z"),
+    ),
+    // tyre: tread ring around the rim
+    GaugeIcon.TYRE to listOf(
+        IconPart(fill = false, d = "M50 12 a38 38 0 1 0 0.01 0 Z"),
+        IconPart(fill = false, d = "M50 32 a18 18 0 1 0 0.01 0 Z"),
+        IconPart(fill = true, d = "M44 50 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0"),
+        IconPart(fill = false, d = "M50 12 V22 M50 78 V88 M12 50 H22 M78 50 H88 M23 23 L30 30 M77 23 L70 30 M23 77 L30 70 M77 77 L70 70"),
+    ),
     GaugeIcon.MAF to listOf(
         IconPart(fill = false, d = "M8 28 H92 M8 72 H92"),
         IconPart(fill = false, d = "M18 44 H54 M18 58 H54"),
