@@ -168,7 +168,7 @@ object Gauges {
     )
 }
 
-/** ELM327 client. Works over any [ObdTransport] (classic Bluetooth or Bluetooth LE). */
+/** ELM327 client. Works over any [ObdTransport] (classic Bluetooth, Bluetooth LE or Wi-Fi). */
 class ObdClient(private val transport: ObdTransport) {
     /** One command at a time: the gauge loop and the diagnostic page share the adapter. */
     private val lock = Mutex()
@@ -233,6 +233,9 @@ class ObdClient(private val transport: ObdTransport) {
     }
 
     fun close() = transport.close()
+
+    /** The car's VIN (mode 09, PID 02), or null if the car doesn't report it (common before about 2005). */
+    suspend fun readVin(): String? = Cars.parseVin(request("0902", 6000))
 
     /** Returns the decoded value for this gauge, or null if the car doesn't support it. */
     suspend fun read(g: GaugeDef): Float? {

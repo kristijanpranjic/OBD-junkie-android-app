@@ -24,6 +24,17 @@ import kotlin.math.sin
  */
 enum class Link { DEMO, SEARCHING, CONNECTED }
 
+/** The adapter to connect to: Bluetooth (classic or LE) or Wi-Fi. [key] identifies it for saved settings. */
+sealed class AdapterRef {
+    abstract val key: String
+    data class Bt(val device: BluetoothDevice, val ble: Boolean) : AdapterRef() {
+        override val key: String get() = device.address
+    }
+    data class Wifi(val host: String, val port: Int) : AdapterRef() {
+        override val key: String get() = "$host:$port"
+    }
+}
+
 data class MfdState(
     val values: Map<String, Float?> = emptyMap(),
     val status: String = "DEMO",
@@ -31,6 +42,8 @@ data class MfdState(
     val fahrenheit: Boolean = false,
     /** Labels of gauges the user has switched off in Customize Gauges. */
     val hidden: Set<String> = emptySet(),
+    /** The car the adapter is plugged into (null until connected). */
+    val car: CarInfo? = null,
 ) {
     /** True while the gauges show demo values (not connected to the car). */
     val demo: Boolean get() = link != Link.CONNECTED
@@ -117,7 +130,7 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
      * While it looks, the gauges play the demo. DISCONNECT stops the retries until the next app start or CONNECT.
      */
     init {
-        if (rememberedAdapter() != null && hasBluetoothPermission()) startAuto() else startDemo()
+        if (hasRememberedAdapter()) startAuto() else startDemo()
         // Car start: the head unit wakes (screen on), Bluetooth comes on, or the adapter links up.
         // Any of these restarts the search at once instead of waiting for the next retry.
         val filter = IntentFilter().apply {
@@ -136,17 +149,25 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
-    /** The last adapter that connected: (device, is Bluetooth LE), or null. */
+    /** The last adapter that connected, or null. */
     @android.annotation.SuppressLint("MissingPermission")
-    private fun rememberedAdapter(): Pair<BluetoothDevice, Boolean>? {
+    private fun rememberedAdapter(): AdapterRef? {
+        if (prefs.getString("auto_kind", "bt") == "wifi") {
+            val host = prefs.getString("wifi_host", null) ?: return null
+            return AdapterRef.Wifi(host, prefs.getInt("wifi_port", 35000))
+        }
         val addr = prefs.getString("auto_addr", null) ?: return null
         val bt = getApplication<Application>().getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return null
         val device = runCatching { bt.getRemoteDevice(addr) }.getOrNull() ?: return null
-        return device to prefs.getBoolean("auto_ble", false)
+        return AdapterRef.Bt(device, prefs.getBoolean("auto_ble", false))
     }
 
     /** True when an adapter has connected before, so CONNECT can go straight to it. */
-    fun hasRememberedAdapter(): Boolean = rememberedAdapter() != null && hasBluetoothPermission()
+    fun hasRememberedAdapter(): Boolean = when (rememberedAdapter()) {
+        null -> false
+        is AdapterRef.Wifi -> true
+        is AdapterRef.Bt -> hasBluetoothPermission()
+    }
 
     /** CONNECT with an adapter already remembered: leaves demo and connects to it. */
     fun connectRemembered() {
@@ -162,12 +183,12 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             var tries = 0
             while (true) {
-                val (device, ble) = rememberedAdapter() ?: break
-                if (!hasBluetoothPermission()) break
+                val ref = rememberedAdapter() ?: break
+                if (ref is AdapterRef.Bt && !hasBluetoothPermission()) break
                 val bt = getApplication<Application>().getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
-                if (bt?.isEnabled == true) {
+                if (ref is AdapterRef.Wifi || bt?.isEnabled == true) {
                     _state.value = _state.value.copy(status = if (tries == 0) "DEMO - CONNECTING..." else "DEMO - WAITING FOR ADAPTER...")
-                    session(getApplication(), device, ble, auto = true)
+                    session(getApplication(), ref, auto = true)
                     tries++
                 } else {
                     // After the head unit sleeps, its OBD Bluetooth is off until something turns it on.
@@ -220,14 +241,75 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
 
     /** CONNECT: picks this adapter, remembers it for auto-connect, and keeps it connected. */
     fun connect(context: Context, device: BluetoothDevice, ble: Boolean) {
-        prefs.edit().putString("auto_addr", device.address).putBoolean("auto_ble", ble).apply()
+        prefs.edit().putString("auto_kind", "bt").putString("auto_addr", device.address).putBoolean("auto_ble", ble).apply()
         startAuto()
     }
 
+    /** CONNECT to a Wi-Fi adapter (the phone must be on the adapter's Wi-Fi), remembered like a Bluetooth one. */
+    fun connectWifi(host: String, port: Int) {
+        prefs.edit().putString("auto_kind", "wifi").putString("wifi_host", host).putInt("wifi_port", port).apply()
+        startAuto()
+    }
+
+    /** The Wi-Fi adapter address to suggest: the last one used, else the usual 192.168.0.10:35000. */
+    fun wifiAddress(): String = "${prefs.getString("wifi_host", "192.168.0.10")}:${prefs.getInt("wifi_port", 35000)}"
+
+    /**
+     * Works out which car this is, right after connecting: VIN from the car, then the name (see [Cars]).
+     * Shows the offline name at once and, if that isn't the full model, looks it up online in the background.
+     */
+    private suspend fun identifyCar(c: ObdClient, ref: AdapterRef) {
+        val ctx = getApplication<Application>()
+        val vin = runCatching { c.readVin() }.getOrNull()
+        val key = vin ?: "adapter:${ref.key}"
+        val manual = Cars.manualName(ctx, key)
+        val cached = vin?.let { Cars.cachedOnline(ctx, it) }
+        val offline = vin?.let { Cars.decodeOffline(it) }
+        val car = when {
+            manual != null -> CarInfo(manual, vin, key, "your name")
+            cached != null -> CarInfo(cached, vin, key, "from the VIN")
+            offline != null -> CarInfo(offline, vin, key, "from the VIN (make only, online lookup pending)")
+            vin != null -> CarInfo(null, vin, key, "unknown make")
+            else -> CarInfo(null, null, key, "this car doesn't report its VIN")
+        }
+        showCar(car)
+        if (manual == null && cached == null && vin != null) {
+            viewModelScope.launch {
+                val online = Cars.decodeOnline(vin)
+                if (online != null) {
+                    Cars.cacheOnline(ctx, vin, online)
+                    if (_state.value.car?.vin == vin && Cars.manualName(ctx, key) == null) {
+                        showCar(CarInfo(online, vin, key, "from the VIN"))
+                    }
+                } else if (_state.value.car?.vin == vin && offline != null) {
+                    showCar(CarInfo(offline, vin, key, "from the VIN (no internet for the model)"))
+                }
+            }
+        }
+    }
+
+    private fun showCar(car: CarInfo) {
+        val s = _state.value
+        _state.value = s.copy(car = car,
+            status = if (s.link == Link.CONNECTED) "CONNECTED" + (car.name?.let { " - ${it.uppercase()}" } ?: "") else s.status)
+    }
+
+    /** Names the car yourself (blank = go back to the name from the VIN). Saved per car, or per adapter without a VIN. */
+    fun renameCar(name: String) {
+        val car = _state.value.car ?: return
+        val ctx = getApplication<Application>()
+        Cars.setManualName(ctx, car.key, name)
+        val auto = car.vin?.let { Cars.cachedOnline(ctx, it) ?: Cars.decodeOffline(it) }
+        showCar(if (name.isBlank()) car.copy(name = auto, source = "from the VIN") else car.copy(name = name.trim(), source = "your name"))
+    }
+
     /** One connection to the adapter: runs until it drops. [auto] = quiet errors, the caller retries. */
-    private suspend fun session(context: Context, device: BluetoothDevice, ble: Boolean, auto: Boolean) {
+    private suspend fun session(context: Context, ref: AdapterRef, auto: Boolean) {
         run {
-            val transport = if (ble) BleTransport(context.applicationContext, device) else ClassicTransport(device)
+            val transport = when (ref) {
+                is AdapterRef.Bt -> if (ref.ble) BleTransport(context.applicationContext, ref.device) else ClassicTransport(ref.device)
+                is AdapterRef.Wifi -> WifiTransport(context.applicationContext, ref.host, ref.port)
+            }
             val c = ObdClient(transport)
             client = c
             try {
@@ -236,6 +318,7 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
                 demoJob?.cancel()
                 demoJob = null
                 _state.value = _state.value.copy(link = Link.CONNECTED, status = "CONNECTED", values = emptyMap())
+                identifyCar(c, ref)
                 // Fast gauges (RPM, speed, accelerator) are read every round, in one request when the
                 // adapter allows it; slow ones (temperatures, voltage) one at a time, about once a second.
                 // Every reading is shown as soon as it arrives.

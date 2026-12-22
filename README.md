@@ -26,6 +26,28 @@ The app follows the device: turn it and the layout changes (Android's auto-rotat
 Buttons along the bottom: **CONNECT / DISCONNECT**, CUSTOMIZE, OBD DIAG, **DIGIT. DASH** (landscape only), °C/°F and **COLOR**, which picks the
 color scheme (BLUE, RED, RRT4, VIOLET, GREEN, ORANGE, PS1, same colors as the theme).
 
+## Car recognition
+When the app connects, it asks the car for its VIN (OBD mode 09, PID 02) and shows the car's name in the status
+line (`CONNECTED - HONDA S2000`) and at the top of OBD DIAG, with the VIN.
+- **Make** comes from the VIN's first three characters (world manufacturer code), from a built-in table: works
+  offline for all common makes. A few models are known offline too (Honda S2000, Mazda 6).
+- **Model** ("BMW 4 Series", "Mazda 6") comes from NHTSA's free online VIN decoder the first time the car is
+  seen, then it's saved, so it also works without internet afterwards. It knows every car sold in the US; cars
+  built only for Europe or Japan sometimes come back with just the make.
+- **NAME** on OBD DIAG lets you name the car yourself. That's needed for cars that don't report a VIN (common
+  before about 2005), and the name is then saved for that adapter. A name you give always wins.
+- Trouble-code look-ups search with the car's name.
+
+## Adapters
+Any ELM327-compatible OBD-II adapter:
+- **Classic Bluetooth** (pair in Android settings first, PIN 1234 or 0000): ELM327 clones, Vgate iCar 2,
+  OBDLink MX+, Veepeak.
+- **Bluetooth LE** (don't pair; tap *Scan* in the picker): vLinker BT4.0, Vgate iCar Pro BLE, OBDLink CX,
+  Veepeak BLE. The serial channel is found automatically.
+- **Wi-Fi**: Vgate iCar Wi-Fi, ELM327 Wi-Fi clones. Join the adapter's Wi-Fi in Android settings (stay connected
+  when Android says there's no internet), then pick *Wi-Fi adapter* and confirm the address (usually
+  192.168.0.10:35000). Remembered and auto-connected like a Bluetooth one.
+
 ## DIGIT. DASH (landscape only)
 Full-screen replicas of real instrument clusters with live needles. The **DIGIT. DASH** button appears only in
 landscape, and the dash keeps the screen in landscape while it's open. **BACK** (top right) returns to the gauge

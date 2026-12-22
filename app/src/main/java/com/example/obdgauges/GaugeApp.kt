@@ -60,6 +60,7 @@ fun GaugeApp(vm: MfdViewModel) {
     val addMoreMsg by vm.addMore.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
     var showSchemes by remember { mutableStateOf(false) }
+    var showWifi by remember { mutableStateOf(false) }
     var paired by remember { mutableStateOf(listOf<Pick>()) }
     var found by remember { mutableStateOf(listOf<Pick>()) }
     var scanning by remember { mutableStateOf(false) }
@@ -164,9 +165,19 @@ fun GaugeApp(vm: MfdViewModel) {
                         .clickable { if (scanning) stopScan() else startScan() }
                         .padding(vertical = 10.dp),
                 )
+                // Wi-Fi adapters: no pairing, the phone joins the adapter's own Wi-Fi network
+                Text(
+                    "Wi-Fi adapter (Vgate iCar Wi-Fi, ELM327 Wi-Fi)",
+                    color = Red,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { stopScan(); showPicker = false; showWifi = true }
+                        .padding(vertical = 10.dp),
+                )
                 if (paired.isEmpty() && found.isEmpty()) {
                     Text(
-                        "Nothing yet. For a BLE adapter like the vLinker BT4.0, turn the ignition on, don't pair it in Android settings, and tap Scan. Classic adapters must be paired first (PIN 1234 or 0000).",
+                        "Nothing yet. For a BLE adapter like the vLinker BT4.0 or Vgate iCar Pro BLE, turn the ignition on, don't pair it in Android settings, and tap Scan. Classic adapters (iCar 2, ELM327, OBDLink MX+) must be paired first (PIN 1234 or 0000).",
                         color = Color.LightGray, fontSize = 13.sp,
                     )
                 }
@@ -186,6 +197,43 @@ fun GaugeApp(vm: MfdViewModel) {
                                 .padding(vertical = 12.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+
+    if (showWifi) {
+        var addr by remember { mutableStateOf(vm.wifiAddress()) }
+        val parsed = addr.trim().split(':').let { parts ->
+            val host = parts.getOrNull(0)?.trim().orEmpty()
+            val port = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 35000
+            if (host.isNotEmpty()) host to port else null
+        }
+        Dialog(onDismissRequest = { showWifi = false }) {
+            Column(Modifier.background(Bg).padding(16.dp)) {
+                Text("Wi-Fi OBD-II adapter", color = Ink, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "1. Ignition on, then join the adapter's Wi-Fi in Android settings (often called WiFi_OBDII, " +
+                        "V-LINK or iCar). If Android warns there's no internet, choose to stay connected.\n" +
+                        "2. Check the address below (most adapters use 192.168.0.10:35000) and tap CONNECT.",
+                    color = Color.LightGray, fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.foundation.text.BasicTextField(
+                    value = addr,
+                    onValueChange = { addr = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 18.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Red),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, Line).padding(10.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MfdButton("CONNECT", {
+                        parsed?.let { (h, p) -> showWifi = false; vm.connectWifi(h, p) }
+                    })
+                    MfdButton("CANCEL", { showWifi = false })
                 }
             }
         }

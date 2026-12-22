@@ -208,3 +208,60 @@ class BleTransport(private val context: Context, private val device: BluetoothDe
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }
+
+/**
+ * Wi-Fi adapters (Vgate iCar Wi-Fi, ELM327 Wi-Fi clones, OBDLink MX Wi-Fi): the adapter is a small Wi-Fi
+ * hotspot and answers on a TCP port, usually 192.168.0.10:35000. Connect the phone to the adapter's Wi-Fi first.
+ * That network has no internet, so the socket is opened on the Wi-Fi network itself (Android would otherwise
+ * send it over mobile data).
+ */
+class WifiTransport(private val context: Context, private val host: String, private val port: Int) : ObdTransport {
+    private var socket: java.net.Socket? = null
+    private var input: InputStream? = null
+    private var output: OutputStream? = null
+
+    override suspend fun open() = withContext(Dispatchers.IO) {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        val wifi = cm?.allNetworks?.firstOrNull { n ->
+            cm.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+        } ?: throw IOException("Not on the adapter's Wi-Fi")
+        val s = wifi.socketFactory.createSocket()
+        s.tcpNoDelay = true
+        s.connect(java.net.InetSocketAddress(host, port), 4000)
+        socket = s
+        input = s.getInputStream()
+        output = s.getOutputStream()
+    }
+
+    override suspend fun request(cmd: String, timeoutMs: Long): String = withContext(Dispatchers.IO) {
+        val out = output ?: throw IOException("Not connected")
+        val inp = input ?: throw IOException("Not connected")
+        out.write((cmd + "\r").toByteArray())
+        out.flush()
+        val sb = StringBuilder()
+        val buf = ByteArray(256)
+        val deadline = System.currentTimeMillis() + timeoutMs
+        // same as Bluetooth: read what has arrived and stop at the '>' prompt
+        read@ while (System.currentTimeMillis() < deadline) {
+            val n = inp.available()
+            if (n > 0) {
+                val got = inp.read(buf, 0, minOf(n, buf.size))
+                if (got < 0) throw IOException("Adapter closed the connection")
+                for (i in 0 until got) {
+                    val c = buf[i].toInt().toChar()
+                    if (c == '>') break@read
+                    sb.append(c)
+                }
+            } else {
+                Thread.sleep(2)
+            }
+        }
+        sb.toString().trim()
+    }
+
+    override fun close() {
+        try { socket?.close() } catch (_: Exception) {}
+        socket = null
+    }
+}
